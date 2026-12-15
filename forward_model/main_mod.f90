@@ -121,6 +121,12 @@ contains
 
        allelse = sum(patch(1)%atm(ilayer)%gas%VMR) + patch(1)%atm(ilayer)%fe &
             + patch(1)%atm(ilayer)%fH + patch(1)%atm(ilayer)%fHmin
+
+       if (allelse .gt. 1) then
+          write(*,*) "sum of gas fractions greater than 1: layer, (trace sum), fe, fH,fHmin = ", &
+               ilayer, sum(patch(1)%atm(ilayer)%gas%VMR),patch(1)%atm(ilayer)%fe,patch(1)%atm(ilayer)%fH, patch(1)%atm(ilayer)%fHmin
+          error stop "Brewster forward model: gas fractions sum to more than 1"
+       end if
        !write(*,*) allelse
        fboth = 1.0 - allelse
        

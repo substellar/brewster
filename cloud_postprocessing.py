@@ -167,13 +167,20 @@ def _lognormal_material_column(dtau1, rg_um, sigma_param, radius, dr, qext_1um, 
         arg1 = dr / (np.sqrt(2.0 * PI) * radius * np.log(rsig))
         arg2 = -(np.log(radius / rg)) ** 2 / (2.0 * np.log(rsig) ** 2)
         cross_section = PI * radius**2 * qext_1um
-        norm = np.sum(cross_section * arg1 * np.exp(arg2))
+        # exp(arg2) scaled by exp(-max arg2) in both sums (cancels exactly),
+        # so the normalisation can't underflow when rg is far off the grid
+        # (as forward_model/clouds_mod.f90)
+        finite = np.isfinite(arg2)
+        if not np.any(finite):
+            return 0.0, 0.0
+        shift = np.exp(arg2 - np.max(arg2[finite]))
+        norm = np.sum(cross_section * arg1 * shift)
 
     if not np.isfinite(norm) or norm <= 0.0:
         return 0.0, 0.0
 
     ndz = dtau1 / norm
-    weights = ndz * arg1 * np.exp(arg2)
+    weights = ndz * arg1 * shift
     weights = np.where(np.isfinite(weights), weights, 0.0)
     return _material_columns_from_weights(weights, radius, species)
 
@@ -195,23 +202,20 @@ def _hansen_material_column(dtau1, a_um, b, radius, dr, qext_1um, species):
         arg1 = (-rv / (a * b)) + np.log(drv)
         arg2 = ((1.0 - 3.0 * b) / b) * np.log(rv)
         argext = np.log(qv * PI * rv**2)
-        bot = np.sum(np.exp(arg1 + arg2 + argext))
+        # log-sum-exp (shifted by the largest term), as clouds_mod.f90: no
+        # underflow/overflow for extreme a, b
+        terms = arg1 + arg2 + argext
+        if not np.all(np.isfinite(terms)):
+            return 0.0, 0.0
+        tmax = np.max(terms)
+        bot = np.sum(np.exp(terms - tmax))
 
     if not np.isfinite(bot) or bot <= 0.0:
         return 0.0, 0.0
 
-    logcon = math.log(dtau1 / bot)
-    gamma_arg = (1.0 - (2.0 * b)) / b
-    try:
-        log_gamma = math.lgamma(gamma_arg)
-    except ValueError:
-        return 0.0, 0.0
-    ndz = math.exp(
-        logcon
-        + log_gamma
-        - ((((2.0 * b) - 1.0) / b) * math.log(a * b))
-    )
-    logcon = ((((2.0 * b) - 1.0) / b) * math.log(a * b)) + math.log(ndz) - log_gamma
+    # log(dtau1 / sum). (This used to go via ndz and log_gamma((1-2b)/b),
+    # which cancels exactly but overflowed, underflowed, or failed at b = 1.)
+    logcon = math.log(dtau1) - (tmax + math.log(bot))
 
     weights = np.zeros_like(radius, dtype=float)
     with np.errstate(divide="ignore", invalid="ignore", over="ignore"):

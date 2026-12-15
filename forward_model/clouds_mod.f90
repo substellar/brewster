@@ -28,7 +28,7 @@ contains
     double precision :: norm, rr, r2, rg, rsig, pw, pir2ndz, arg1, arg2,bot
     double precision :: f1, f2, intfact,lintfact,vrat,rmin,sum_ndz_2, sum_ndz_1
     double precision :: a, b, ndz, drr, arg3, argscat, argext, argcosqs
-    double precision :: logcon, qpir2, frac
+    double precision :: logcon, qpir2, frac, tmax
     real, allocatable,dimension(:) :: cld1arr 
     ! Mie-grid -> working-grid rebinning indices and weights. These depend
     ! only on the wavelength grids, so compute them once per call rather than
@@ -185,6 +185,16 @@ contains
                 ! so we sum up the cross-section contrbutions at 1um from
                 ! all radii particles across the distribution
                 ! get Ndz from dtau/ this sum
+                ! The exp(arg2) factors are scaled by exp(-tmax) (tmax = the
+                ! largest arg2) here and below, which cancels exactly, so
+                ! the sum cannot underflow to zero when rg is far from the
+                ! radius grid.
+                tmax = -huge(1.d0)
+                do irad = 1,nrad
+                   rr = radius(irad)
+                   arg2 = -(log( rr/ rg ))**2 / ( 2*(log(rsig))**2 )
+                   tmax = max(tmax, arg2)
+                end do
                 norm = 0.
                !write(1,*) 'here clouds 138'   
                
@@ -193,7 +203,7 @@ contains
                    arg1 = dr(irad) / ( sqrt(2.*PI)*rr*log(rsig) )
                    arg2 = -(log( rr/ rg ))**2 / ( 2*(log(rsig))**2 )
                    qpir2 = PI * rr**2 * clouddata(icloud,2,loc1,irad)
-                   norm = norm + (qpir2 * arg1 * exp(arg2))
+                   norm = norm + (qpir2 * arg1 * exp(arg2 - tmax))
                 end do
                 
                 ! so Ndz (i.e total number density * height of layer) 
@@ -209,7 +219,7 @@ contains
                       rr = mierad(irad)
                       arg1 = dr(irad) / ( sqrt(2.*PI)*rr*log(rsig) )
                       arg2 = -(log( rr/rg))**2 / ( 2*(log(rsig))**2 )
-                      pir2ndz = ndz * PI * rr**2 * arg1* exp( arg2 )
+                      pir2ndz = ndz * PI * rr**2 * arg1* exp( arg2 - tmax )
                       
                       ext_cloud(ilayer,imiewave,icloud) = &
                            ext_cloud(ilayer,imiewave,icloud) + &
@@ -244,6 +254,18 @@ contains
 
                 ! first need to get ndz from the optical depth dtau at 1um
 
+                ! The sum is done in log space (log-sum-exp, shifted by the
+                ! largest term tmax) so it cannot underflow to zero or
+                ! overflow for extreme a, b.
+                tmax = -huge(1.d0)
+                do irad = 1, nrad
+                   rr = radius(irad)
+                   drr = dr(irad)
+                   arg1 = (-rr/(a*b)) + log(drr)
+                   arg2 = ((1.- 3.*b)/b) * log(rr)
+                   argext = log(clouddata(icloud,2,loc1,irad) * PI * rr**2.)
+                   tmax = max(tmax, arg1 + arg2 + argext)
+                end do ! radius loop
                 bot = 0.d0
                 do irad = 1, nrad
                    rr = radius(irad)
@@ -256,19 +278,15 @@ contains
                    !write(1,*) clouddata(icloud,2,loc1,irad)
                    argext = log(clouddata(icloud,2,loc1,irad) * PI * rr**2.)
                    !write(1,*) 'here clouds 207'   
-                   bot = bot + exp(arg1 + arg2 + argext)
+                   bot = bot + exp(arg1 + arg2 + argext - tmax)
                       
                 end do ! radius loop
                 !write(1,*) 'here clouds 211'   
-               
-                logcon = log(column(ilayer)%cloud(icloud)%dtau1 / bot)
 
-                arg3 = ((((2.*b) - 1.)/b) * log(a*b))
-                arg2 = log_gamma((1.-(2.*b))/b)
-
-                
-                ndz = exp(logcon +arg2 - arg3)
-                !write(1,*) 'here clouds 220'   
+                ! log of the normalisation: dtau1 / sum. (This used to go via
+                ! ndz = exp(logcon + log_gamma((1-2b)/b) - arg3) and back,
+                ! which cancels exactly but overflowed/underflowed.)
+                logcon = log(column(ilayer)%cloud(icloud)%dtau1) - (tmax + log(bot))
 
 
                 !if (icloud .eq. 1) then
@@ -292,9 +310,6 @@ contains
                 !   write(*,*) 'at pressure ', column(ilayer)%press,' bars'
                 !end if
                 
-                arg1 = ((((2.*b) - 1.)/b) * log(a*b)) + log(ndz)
-
-                logcon =  (arg1 - arg2) 
                 !write(1,*) 'here clouds 247'   
                 
                 do imiewave = 1, nmiewave

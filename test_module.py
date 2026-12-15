@@ -164,11 +164,11 @@ def lnlike(theta,re_params):
     # ---- Case 1: Uniform spectral resolution (FWHM) ----
     if args_instance.fwhm is not None:
         if (do_fudge == 1):
-            s=obspec[2,::3]**2 + 10.**params_instance.tolerance_parameter_1
+            s=obspec[2,:]**2 + 10.**params_instance.tolerance_parameter_1
         else:
-            s= obspec[2,::3]**2
+            s= obspec[2,:]**2
 
-        lnLik=-0.5*np.sum((((obspec[1,::3] - outspec[::3])**2) / s) + np.log(2.*np.pi*s))
+        lnLik=-0.5*np.sum((((obspec[1,:] - outspec)**2) / s) + np.log(2.*np.pi*s))
 
     # ---- Case 2: Non-uniform spectral resolution (user-supplied R file) ----
     else:

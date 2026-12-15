@@ -170,6 +170,9 @@ def proc_spec(inputspec,theta,re_params, args_instance, do_scales=True,do_shift=
 
 def prism_non_uniform(obspec,modspec,resel):
 
+    if np.isnan(modspec[1]).any():
+        # all NaN, as the Fortran gives (whole-grid sums), without the cost
+        return np.full(np.shape(obspec)[1], np.nan)
     fluxout = prism(np.asfortranarray(obspec),np.asfortranarray(modspec),resel)[0:obspec[0,:].size]
 
     return fluxout
@@ -239,6 +242,13 @@ def conv_non_uniform_R(model_flux, model_wl, R, obs_wl):
     R = np.asarray(R)
     obs_wl = np.asarray(obs_wl)
     convolved_flux = np.zeros_like(obs_wl)
+    if model_flux.size and np.isnan(model_flux).any():
+        # A NaN anywhere in the model (e.g. layers far below the line-list
+        # temperatures) reaches every point through the whole-grid averages
+        # used for non-finite input: the result is all NaN. Return that at
+        # once instead of ~2 s of whole-grid averages per call.
+        convolved_flux[:] = np.nan
+        return convolved_flux
     window_bounds = None
 
     # A slightly wider window than the 8-sigma profiling prototype gives

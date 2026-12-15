@@ -26,7 +26,7 @@ subroutine properties(press,wavenum,nclouds,do_clouds,cloudnum,cloudprof,cloudra
   double precision :: norm, rr, r2, rg, rsig, pw, pir2ndz, arg1, arg2,bot
   double precision :: f1, f2, intfact,lintfact,vrat,rmin, PI
   double precision :: a, b, ndz, drr, arg3, argnum, argext, argmass
-  double precision :: logcon, qpir2, frac,rho,numdens,p1,p2,tau1,tau2
+  double precision :: logcon, qpir2, frac,rho,numdens,p1,p2,tau1,tau2,tmax
   integer,intent(in) :: nclouds
   double precision,intent(inout) :: press(:), wavenum(:)
   integer,intent(inout) :: do_clouds(:)
@@ -212,6 +212,14 @@ subroutine properties(press,wavenum,nclouds,do_clouds,cloudnum,cloudprof,cloudra
                 ! so we sum up the cross-section contrbutions at 1um from
                 ! all radii particles across the distribution
                 ! get Ndz from 1/ this sum
+                ! exp(arg2) scaled by exp(-tmax) here and below (cancels
+                ! exactly) so the sum cannot underflow, as in clouds_mod
+                tmax = -huge(1.d0)
+                do irad = 1,nrad
+                   rr = radius(irad,icloud)
+                   arg2 = -log( rr/ rg )**2 / ( 2*log(rsig)**2 )
+                   tmax = max(tmax, arg2)
+                end do
                 norm = 0.
                 
                 do irad = 1,nrad
@@ -219,7 +227,7 @@ subroutine properties(press,wavenum,nclouds,do_clouds,cloudnum,cloudprof,cloudra
                    arg1 = dr(irad,icloud) / ( sqrt(2.*PI)*rr*log(rsig) )
                    arg2 = -log( rr/ rg )**2 / ( 2*log(rsig)**2 )
                    qpir2 = PI * rr**2 * qext(loc1,irad,icloud)
-                   norm = norm + (qpir2 * arg1 * exp(arg2))
+                   norm = norm + (qpir2 * arg1 * exp(arg2 - tmax))
                 end do
                 
                 ! so Ndz (i.e total number density * height of layer) 
@@ -234,7 +242,7 @@ subroutine properties(press,wavenum,nclouds,do_clouds,cloudnum,cloudprof,cloudra
                       rr = radius(irad,icloud)
                       arg1 = dr(irad,icloud) / ( sqrt(2.*PI)*rr*log(rsig) )
                       arg2 = -log( rr/rg)**2 / ( 2*log(rsig)**2 )
-                      pir2ndz = ndz * PI * rr**2 * arg1* exp( arg2 )
+                      pir2ndz = ndz * PI * rr**2 * arg1* exp( arg2 - tmax )
                       
                       
                       ext_cloud(ipatch,ilayer,imiewave,icloud) = &
@@ -254,6 +262,16 @@ subroutine properties(press,wavenum,nclouds,do_clouds,cloudnum,cloudprof,cloudra
               
                 ! first need to get ndz from the optical depth dtau at 1um
                  
+                ! log-sum-exp, as in clouds_mod: no underflow/overflow
+                tmax = -huge(1.d0)
+                do irad = 1, nrad
+                   rr = radius(irad,icloud)
+                   drr = dr(irad,icloud)
+                   arg1 = (-rr/(a*b)) + log(drr)
+                   arg2 = ((1.- 3.*b)/b) * log(rr)
+                   argext = log(qext(loc1,irad,icloud) * PI * rr**2.)
+                   tmax = max(tmax, arg1 + arg2 + argext)
+                end do ! radius loop
                 bot = 0.d0
                 do irad = 1, nrad
                    rr = radius(irad,icloud)
@@ -263,21 +281,13 @@ subroutine properties(press,wavenum,nclouds,do_clouds,cloudnum,cloudprof,cloudra
                    !write(*,*) arg1
                    arg2 = ((1.- 3.*b)/b) * log(rr)
                    argext = log(qext(loc1,irad,icloud) * PI * rr**2.)
-                   bot = bot + exp(arg1 + arg2 + argext)
+                   bot = bot + exp(arg1 + arg2 + argext - tmax)
                    
                 end do ! radius loop
                 
-                logcon = log(cloudprof(ipatch,ilayer,icloud) / bot)
-                
-                arg3 = ((((2.*b) - 1.)/b) * log(a*b))
-                arg2 = log_gamma((1.-(2.*b))/b)
-                
-                
-                ndz = exp(logcon +arg2 - arg3)
-                
-                arg1 = ((((2.*b) - 1.)/b) * log(a*b)) + log(ndz)
-                
-                logcon =  (arg1 - arg2) 
+                ! log(cloudprof / sum); the old round trip through
+                ! ndz and log_gamma cancelled exactly but could overflow
+                logcon = log(cloudprof(ipatch,ilayer,icloud)) - (tmax + log(bot))
 
                 do imiewave = 1, nmiewave
                    do irad = 1, nrad

@@ -35,6 +35,17 @@ __email__ = ""
 __status__ = "Development"
 
 
+
+def nearest_indices(sorted_wl, wl):
+    """Index into sorted_wl (ascending) of the value nearest each wl."""
+    if len(sorted_wl) == 1:
+        return np.zeros(np.shape(wl), dtype=int)
+    i = np.clip(np.searchsorted(sorted_wl, wl), 1, len(sorted_wl) - 1)
+    left = sorted_wl[i - 1]
+    right = sorted_wl[i]
+    return np.where(np.abs(wl - left) <= np.abs(right - wl), i - 1, i)
+
+
 class Instrument:
     """
     A class to represent an instrument object.
@@ -92,12 +103,33 @@ class Instrument:
             self.scales = data[:,3]
             self.conv_mode = data[:,4] if data.shape[1] > 4 else None
             self.R_data = {'R': self.R, 'wl': self.wl, 'logf_flag': self.logf_flag, 'scales': self.scales, 'conv_mode':self.conv_mode}
-            
-            
+
+
+            # Put everything on the observed wavelengths: R is interpolated
+            # linearly; the flags (and conv_mode) take the value of the
+            # nearest R-file wavelength, so the R-file need not have one row
+            # per observed point.
             self.obs_wl = self.obspec[0, :]
-            self.R_interp = np.interp(self.obs_wl,self.wl,self.R)
+            order = np.argsort(self.wl, kind="stable")
+            file_wl = self.wl[order]
+            self.R_interp = np.interp(self.obs_wl, file_wl, self.R[order])
+            nearest = order[nearest_indices(file_wl, self.obs_wl)]
+            file_logf, file_scales = self.logf_flag, self.scales
+            self.logf_flag = file_logf[nearest]
+            self.scales = file_scales[nearest]
+            if self.conv_mode is not None:
+                self.conv_mode = self.conv_mode[nearest]
             self.R= self.R_interp
             self.wl = self.obs_wl
+
+            for label, file_flags, obs_flags in (
+                    ("logf_flag", file_logf, self.logf_flag),
+                    ("scales", file_scales, self.scales)):
+                missing = np.setdiff1d(np.unique(file_flags), obs_flags)
+                if missing.size:
+                    warnings.warn(
+                        f"R-file {self.R_file}: {label} value(s) "
+                        f"{missing.tolist()} cover no observed data points.")
             
         except Exception as e:
             print(f'no such file: {e}')
