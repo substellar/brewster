@@ -135,7 +135,7 @@ press = pow(10,logfinePress)
 
 # Where are the cross sections?
 # give the full path
-xpath = "/beegfs/car/bb/Linelists/"
+xpath = "/path/to/Linelists/"
 xlist = 'gaslistRox.dat' #The gaslistR10k better. Rox is sampled at 10k (rather than interpolated to 10k), but they don’t fit the data as well
 
 # now the cross sections
@@ -179,7 +179,7 @@ runtest = 0
 make_arg_pickle = 0
 
 # Where is the output going?
-outdir = "/beegfs/car/bb/"
+outdir = "/path/to/results/"
 
 # Are we using DISORT for radiative transfer?
 # (HINT: Not in this century)

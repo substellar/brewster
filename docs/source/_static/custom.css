@@ -30,3 +30,15 @@
   border-left: 4px solid var(--brewster-gold);
   padding-left: 1rem;
 }
+
+/* Notebook pages: hide the In [ ]/Out [ ] prompts and give long outputs a
+   scroll box instead of letting them fill the page. */
+div.nbinput .prompt,
+div.nboutput .prompt {
+  display: none;
+}
+
+div.nboutput div.output_area pre {
+  max-height: 32em;
+  overflow-y: auto;
+}

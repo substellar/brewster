@@ -23,8 +23,8 @@ __email__ = "burninghamster@gmail.com"
 __status__ = "Development"
 
 # Edit these values for the retrieval and machine being used.
-runname = 'vosimp0136_maxtheta'
-outdir = '/beegfs/car/fei/vosimp0136/'
+runname = 'my_retrieval'
+outdir = '/path/to/retrieval/results/'  # Keep the trailing slash.
 fin = 0                         # 0: snapshot; 1: finished sampler
 sigDist = 0.02                   # Distance uncertainty / pc
 sigPhot = 0.02                   # Absolute flux calibration uncertainty / mag

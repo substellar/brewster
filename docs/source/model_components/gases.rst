@@ -1,9 +1,9 @@
 Gas abundance profiles and chemistry
 ====================================
 
-The ``chemeq`` option selects between free abundances and the chemical-
-equilibrium table. For free chemistry, each ``gastype_list`` entry selects the
-vertical profile assigned to the gas at the same position in ``gaslist``.
+``chemeq`` selects free abundances or the chemical-equilibrium table. For free
+chemistry, each ``gastype_list`` entry sets the vertical profile of the gas at
+the same position in ``gaslist``.
 
 Chemistry modes
 ---------------
@@ -17,23 +17,22 @@ Chemistry modes
      - Behaviour
    * - ``chemeq=0``
      - One or three parameters per gas
-     - Free chemistry. Abundances are stored as :math:`\log_{10}` volume
-       mixing ratios.
+     - Free chemistry; abundances are :math:`\log_{10}` volume mixing ratios.
    * - ``chemeq=1``
      - ``mh``, ``co``
      - Interpolates the equilibrium grid in metallicity, C/O, pressure, and
-       temperature. Individual gas abundances are not free parameters.
+       temperature; individual abundances are not free.
 
 Free-chemistry profiles
 -----------------------
 
 ``U`` — uniform
-   Retrieves ``log_abund`` and applies it at every pressure. This is the most
-   compact choice and is appropriate when vertical structure is unconstrained.
+   Retrieves ``log_abund``, applied at every pressure. Use when vertical
+   structure is unconstrained.
 
 ``N`` — non-uniform
-   Retrieves ``log_abund``, ``p_ref``, and ``alpha``. The forward model calls
-   :func:`gas_nonuniform.non_uniform_gas`: abundance follows a log-pressure
+   Retrieves ``log_abund``, ``p_ref``, and ``alpha``
+   (:func:`gas_nonuniform.non_uniform_gas`). Abundance follows a log-pressure
    gradient above the reference pressure and is constant below it.
 
 .. math::
@@ -47,9 +46,9 @@ Free-chemistry profiles
    \end{cases}
 
 ``I`` — inverted non-uniform
-   Retrieves the same three parameters. The forward model calls
-   :func:`gas_nonuniform.non_uniform_gas_inverted`: abundance is constant
-   above the reference pressure and follows a log-pressure gradient below it.
+   Same three parameters (:func:`gas_nonuniform.non_uniform_gas_inverted`).
+   Abundance is constant above the reference pressure and follows the
+   gradient below it.
 
 .. math::
 
@@ -61,23 +60,16 @@ Free-chemistry profiles
    & P \ge P_\mathrm{ref}.
    \end{cases}
 
-For both profiles, ``log_abund`` is :math:`\log_{10} f_\mathrm{ref}` and
-``p_ref`` is :math:`\log_{10}(P_\mathrm{ref}/\mathrm{bar})`, despite its name.
-Above means lower pressure; below means higher pressure. Both branches meet
-at :math:`f_\mathrm{ref}`. The gradient in log abundance versus log pressure
-is :math:`1/\alpha`, so positive ``alpha`` means abundance increases with
-pressure on the varying branch; negative ``alpha`` reverses that trend.
-``alpha=0`` is undefined. ``I`` selects which side varies, rather than
-specifying the sign of the gradient.
+``log_abund`` is :math:`\log_{10} f_\mathrm{ref}`; ``p_ref`` is
+:math:`\log_{10}(P_\mathrm{ref}/\mathrm{bar})`, despite its name. "Above"
+means lower pressure. The slope is :math:`1/\alpha` (``alpha=0`` undefined),
+so ``I`` selects which side varies, not the sign of the gradient.
 
 Visual comparison
 -----------------
 
-The three panels below use the same reference volume mixing ratio,
-:math:`f_\mathrm{ref}=10^{-4}`. For ``N`` and ``I``, the reference pressure
-is :math:`P_\mathrm{ref}=0.1` bar (``p_ref=-1``), with curves for
-``alpha=+2`` and ``alpha=-2``. These are illustrative free-chemistry
-profiles, not predictions from the equilibrium table or a fitted atmosphere.
+Illustrative profiles with :math:`f_\mathrm{ref}=10^{-4}`; for ``N`` and
+``I``, :math:`P_\mathrm{ref}=0.1` bar (``p_ref=-1``) and ``alpha=±2``.
 
 .. figure:: /_static/gas_profiles.png
    :alt: Three gas profiles with pressure increasing downward. U is constant; N varies above 0.1 bar; I varies below 0.1 bar. Positive and negative alpha give opposite gradients.
@@ -87,20 +79,12 @@ profiles, not predictions from the equilibrium table or a fitted atmosphere.
    profiles evaluated on an increasing pressure grid. Dotted lines mark the
    reference pressure for the two non-uniform profiles.
 
-* ``U`` holds the abundance fixed throughout the atmosphere and has no
-  reference-pressure or gradient parameter.
-* ``N`` varies at lower pressures and reaches a constant deep abundance.
-  Positive ``alpha`` depletes the gas towards the top; negative ``alpha``
-  enriches it there.
-* ``I`` holds the upper abundance fixed and varies at higher pressures.
-  Positive ``alpha`` enriches the gas towards the bottom; negative ``alpha``
-  depletes it there.
-
-Changing ``log_abund`` shifts a curve horizontally. Changing ``p_ref`` moves
-the transition vertically. Larger :math:`|\alpha|` gives a weaker abundance
-gradient because the slope is :math:`1/\alpha`; it is not a transition width.
-For example, with ``alpha=2``, increasing pressure by one decade on the
-varying branch increases :math:`\log_{10} f` by 0.5 dex.
+Positive ``alpha`` means abundance rises with pressure on the varying branch:
+``N`` is depleted towards the top, ``I`` enriched towards the bottom; negative
+``alpha`` reverses both. ``log_abund`` shifts a curve horizontally, ``p_ref``
+vertically. Larger :math:`|\alpha|` is a weaker gradient, not a transition
+width: with ``alpha=2``, one pressure decade changes :math:`\log_{10} f` by
+0.5 dex.
 
 Configuration example
 ---------------------
@@ -110,25 +94,103 @@ Configuration example
    gaslist = ["h2o", "co", "ch4"]
    gastype_list = ["U", "N", "I"]
 
-Water receives one retrieval parameter; carbon monoxide and methane each
-receive three, with their gradients on opposite sides of the reference pressure.
-Use the same-length lists and verify the result with:
+Water gets one parameter; CO and CH4 get three each, with gradients on
+opposite sides of the reference pressure. The lists must have equal length.
+To check the result (run from the repository root; uses the supplied G570D
+files and a clear atmosphere):
 
 .. code-block:: python
 
-   print(re_params.dictionary["gas"])
+   from pprint import pprint
+   import numpy as np
+   import utils
+
+   obspec = np.asfortranarray(
+       np.loadtxt("examples/example_data/G570D_2MHcalib.dat", unpack=True))
+   instrument = utils.Instrument(
+       wavelength_range=[1.0, 2.5],
+       R_file="examples/example_data/G570D_R_file.txt", obspec=obspec)
+   re_params = utils.Retrieval_params(
+       samplemode="mcmc", chemeq=0,
+       gaslist=["h2o", "co", "ch4"], gastype_list=["U", "N", "I"],
+       do_fudge=0, ptype=2, do_clouds=0, npatches=1,
+       cloud_name=["clear"], cloud_type=["None"],
+       cloudpatch_index=[[1]], particle_dis=["None"],
+       instrument=instrument)
+
+   pprint(re_params.dictionary["gas"], sort_dicts=False, width=88)
+
+Output:
+
+.. code-block:: text
+
+   {'h2o': {'gastype': 'U',
+            'params': {'log_abund': {'initialization': None,
+                                     'MC_init_dis': ['normal', -4.0, 0.5],
+                                     'MC_prior_range': [-12, 0],
+                                     'Multinest_prior': ['centered_log_abund', -12]}}},
+    'co': {'gastype': 'N',
+           'params': {'log_abund': {'initialization': None,
+                                    'MC_init_dis': ['normal', -4.0, 0.5],
+                                    'MC_prior_range': [-12, 0],
+                                    'Multinest_prior': ['centered_log_abund', -12]},
+                      'p_ref': {'initialization': None,
+                                'MC_init_dis': ['normal', -1, 0.2],
+                                'MC_prior_range': [-4, 2.4],
+                                'Multinest_prior': None},
+                      'alpha': {'initialization': None,
+                                'MC_init_dis': ['uniform', -5, 5],
+                                'MC_prior_range': [-5, 5],
+                                'Multinest_prior': ['uniform', -5, 5]}}},
+    'ch4': {'gastype': 'I',
+            'params': {'log_abund': {'initialization': None,
+                                     'MC_init_dis': ['normal', -4.0, 0.5],
+                                     'MC_prior_range': [-12, 0],
+                                     'Multinest_prior': ['centered_log_abund', -12]},
+                       'p_ref': {'initialization': None,
+                                 'MC_init_dis': ['normal', -1, 0.2],
+                                 'MC_prior_range': [-4, 2.4],
+                                 'Multinest_prior': None},
+                       'alpha': {'initialization': None,
+                                 'MC_init_dis': ['uniform', -5, 5],
+                                 'MC_prior_range': [-5, 5],
+                                 'Multinest_prior': ['uniform', -5, 5]}}}}
+
+Parameter-vector names: ``h2o``, ``co``, ``p_ref_co``, ``alpha_co``, ``ch4``,
+``p_ref_ch4``, ``alpha_ch4``; check the order with
+``utils.get_all_parametres(re_params.dictionary)``. The default ``alpha``
+range (-5, 5) includes values near zero, where :math:`1/\alpha` is very
+steep; narrow it if that is not intended.
 
 Alkalis and H-minus
 -------------------
 
-When ``k`` and ``na`` are the final two entries, v2 retrieves a combined alkali
-abundance and splits it using the built-in abundance ratio. The analogous
-``k``, ``na``, ``cs`` ending uses a combined three-alkali parameter. Bound-free
-and free-free H-minus opacity is controlled separately by ``do_bff`` and the
-chemical-equilibrium support table loaded by :class:`utils.ModelConfig`.
+If ``k`` and ``na`` are the last two entries, v2 retrieves one combined alkali
+abundance and splits it by the built-in ratio; a ``k``, ``na``, ``cs`` ending
+uses a combined three-alkali parameter. H-minus bound-free and free-free
+opacity is controlled separately by ``do_bff`` and the chemical-equilibrium
+support table loaded by :class:`utils.ModelConfig`.
+
+With ``do_bff=1``, the electron, H, H-minus, H2, and He fractions are all read
+from the chemical-equilibrium table: at its solar-metallicity grid point for
+free chemistry (``chemeq=0``), or at the retrieved metallicity and C/O with
+``chemeq=1``. In each layer the forward model scales these five together so
+that they fill what the retrieved trace gases leave, ``1 - sum(trace VMRs)``.
+The fractions therefore sum to one and the mean molecular weight stays
+positive, also in very hot layers where H2 is largely dissociated, and the
+H2/He ratio follows the table rather than a fixed split. If the trace gases
+alone reach one in a layer, nothing is left: the forward model sets the five
+fractions to zero and ``modelspec`` returns a NaN spectrum, so the likelihood
+rejects the sample.
+
+Runargs pickled before this change carry only the electron, H, and H-minus
+fractions. They, and ``do_bff=0``, keep the older treatment: H2 and He split
+the remainder 0.84:0.16, and if the fractions sum to more than one the forward
+model prints the layer and fractions and stops with ``Brewster forward model:
+gas fractions sum to more than 1``. Regenerate the runargs to use the
+table-based fractions.
 
 .. warning::
 
-   The older ``H`` gas-profile branch is present in comments and some prior
-   logic, but is not generated by the current ``gas_dic_gen`` interface. Use
-   ``U``, ``N``, or ``I`` for new v2 configurations.
+   The older ``H`` profile survives in comments and some prior logic but is
+   not generated by ``gas_dic_gen``. Use ``U``, ``N``, or ``I``.

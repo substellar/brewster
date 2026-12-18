@@ -52,7 +52,7 @@ COMM = MPI.COMM_WORLD
 
 
 # only the first rank has to do all the crap...
-runname "YOUR RUNNAME HERE"
+runname = "YOUR RUNNAME HERE"
 
 # using the Burrow's alkalis (via Mike)?
 malk = 0
@@ -73,14 +73,14 @@ sigDist = 0.1
 sigPhot = 0.02
 
 # Where are the pickles stored?
-outdir = "/beegfs/car/bb/"
+outdir = "/path/to/results/"
 
 # which opacity set did we use?
 xlist = "gaslistR10K.dat"
 
 # Where are the cross sections?
 # give the full path
-xpath = "/beegfs/car/bb/Linelists/"
+xpath = "/path/to/Linelists/"
 
 # that's all the input.. .off we go...
 rawsamples, probs,ndim = nb.get_endchain(outdir+runname,fin)

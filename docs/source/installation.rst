@@ -10,14 +10,11 @@ Installation
 Python and Fortran dependencies
 -------------------------------
 
-Brewster_v2 depends on:
-
-- Python 3.11 for the environment example below. Support for other versions
-  should be checked separately; the repository README and earlier documentation
-  give conflicting version guidance.
+- Python 3.8–3.11 (3.11 is used below). Python 3.12 and newer are not
+  tested.
 - Fortran compiler (gfortran)
 - Python packages in ``requirements.txt``
-- gas opacity data and cloud optical data to be downloaded separately.
+- Gas opacity and cloud optical data, downloaded separately (below)
 
 Example
 ~~~~~~~
@@ -33,33 +30,38 @@ Example
    make clean
    ./build
 
-This example uses Conda throughout; run the build and subsequent Python
-commands in the same environment. The dependency list includes native runtime
-and MPI packages as well as Python packages. Install a compatible Fortran
-compiler before building. MultiNest retrievals also require PyMultiNest and its
-native MultiNest library; these are not included in ``requirements.txt``.
-The commands above are an installation recipe. Every ``./build`` prints the
-platform, Python interpreter, NumPy and f2py versions, Fortran compiler, and
-build tool versions, including when the extensions are already up to date.
-When reporting a build failure, include that diagnostics block and the error
-output.
+Run the build and all later Python commands in the same Conda environment.
+``requirements.txt`` also pulls in native runtime and MPI packages; install a
+compatible Fortran compiler before building.
 
-Fortran sources live in ``forward_model/``. The build writes the four Python
-extensions, Fortran objects and modules, static library, and generated f2py
-signatures to ``forward_model/build/``. Use ``./build PYTHON=/path/to/python``
-to select a specific Python interpreter. If upgrading an existing checkout,
-move any old root-level extension binaries out of the repository before
-using the new build.
+- **PyMultiNest** and its native MultiNest library are not in
+  ``requirements.txt`` but are required for every sampler mode, because the
+  retrieval runner always imports PyMultiNest.
+- **nautilus** (optional): ``pip install nautilus-sampler``; see :doc:`nautilus`.
 
-The default CIA and chemical-equilibrium tables are resolved from the
-repository's ``data/`` directory. Custom paths supplied in a driver are
-interpreted as before.
+Build details:
+
+- Fortran sources are in ``forward_model/``. The build writes the four Python
+  extensions, objects, modules, static library, and f2py signatures to
+  ``forward_model/build/``.
+- ``./build PYTHON=/path/to/python`` selects the Python interpreter.
+- When upgrading an existing checkout, move old root-level extension binaries
+  out of the repository first.
+- Every ``./build`` prints platform, Python, NumPy, f2py, Fortran compiler,
+  and build-tool versions, even when up to date. Include this block and the
+  error output when reporting a build failure.
+
+Default CIA and chemical-equilibrium tables are read from the repository's
+``data/`` directory; custom paths in a driver are used as given.
 
 
 Download Brewster v2 reference data
 -----------------------------------
 
-You will need to download the gas opacity data files and cloud optical data, and place them in folders accessible from your Brewster working folder. We have called these folders "Linelists" and "Clouds" in examples and tutorials, but they can have any name.  The default location for these is assumed to be on the same level as the ``brewster_v2`` folder, but can be anywhere and you are able to set this path in driver files.
+Download the gas opacity and cloud optical data into folders reachable from
+your working folder. Examples call them ``Linelists`` and ``Clouds`` and
+place them next to ``brewster_v2``, but any name and location works; set the
+paths in your driver.
 
 
 `Download R = 10K opacity files`_
@@ -78,23 +80,20 @@ You will need to download the gas opacity data files and cloud optical data, and
 .. _Download Cloud Mie Coefficient Files: https://star.herts.ac.uk/~bb/public_files/clouds.tar.gz
 
 
-Once these are downloaded and set up you can use ``check_brewster.py`` to test your installation and the build.
-
-(You will need to update the paths at the start of the file to point at your gas opacity folder and clouds folder.)
+Test the installation with ``check_brewster.py`` after updating the gas
+opacity and cloud folder paths at the top of the file:
 
 .. code-block:: bash
 
    python check_brewster.py
 
-The check runs clear and cloudy benchmark cases and reports whether their
-outputs differ by more than 1% from stored benchmarks. It uses
-``data/gaslistR10K_old.dat``: make sure the downloaded files match that manifest.
-Passing this comparison establishes agreement with those benchmarks, not
-independent physical validation. Investigate reported differences before
+It runs clear and cloudy benchmark cases and reports outputs differing by
+more than 1% from stored benchmarks. It uses ``data/gaslistR10K_old.dat``, so
+the downloaded files must match that manifest. Passing shows agreement with
+the benchmarks, not independent physical validation. The December 2026 CH4
+Rayleigh/CIA identification fix changes the T-dwarf case by less than 0.02%,
+within the 1% mean tolerance. Investigate any reported difference before
 changing reference outputs.
 
-For a worked spectrum-generation example, follow :doc:`quickstart`, which
-links to Tutorial 2 and lists its required gas and cloud data.
-
-If building or loading data fails, see :doc:`troubleshooting`. For the framework
-papers, see :doc:`citation_releases_contributing`.
+Next: :doc:`quickstart`. For build or data problems, see
+:doc:`troubleshooting`.

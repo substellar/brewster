@@ -6,31 +6,20 @@
 Tutorials
 =========
 
-The notebooks use a common structure: purpose, prerequisites, expected outputs,
-interpretation notes, worked sections, and checks and next steps. Each notebook
-has its own example inputs; the sequence does not assume that one notebook's
-variables or saved results remain in memory for the next.
-
-Start with Tutorials 1–3 for configuration, spectrum generation, and instrument
-response files. Tutorials 4 and 4.5 analyse clear and cloudy MCMC retrievals.
-Tutorials 5–9 cover specialized priors, cloud diagnostics, chemistry, temperature
-profiles, and opacity tables. Tutorial 10 computes an isotopologue cross-section
-table with Cthulhu and resamples it onto the R30K opacity grid.
+Each notebook is self-contained, with its own example inputs. Start with
+Tutorials 1–3 (configuration, spectrum generation, instrument response files).
 
 Before running a notebook
 -------------------------
 
-Use a fresh kernel and run cells in order. Read the prerequisites and edit
-local paths before loading data or launching sampling. The documentation build
-does not execute notebooks: displayed outputs can come from earlier runs and
-are not evidence that the current code or configuration has been validated.
-Tutorial 4.5's outputs have been cleared following its likelihood/BIC correction
-and must be regenerated from matching retrieval products.
+Use a fresh kernel, run cells in order, and edit local paths first. The
+documentation build does not execute notebooks, so displayed outputs may come
+from earlier runs and do not validate the current code. Tutorial 4 shows code
+only; its outputs will be added once its example retrieval is rerun with the
+current version.
 
-For a complete first run with explicit command-line instructions, start with
-:doc:`quickstart` and :doc:`first_retrieval`. Refer to
-:doc:`observations_instruments`, :doc:`priors_likelihood`, and
-:doc:`running_restarting_monitoring` when adapting notebook settings.
+For a first end-to-end run, start with :doc:`quickstart` and
+:doc:`first_retrieval`.
 
 Worked notebooks
 -----------------
@@ -50,14 +39,6 @@ Worked notebooks
    Tutorial 9: Inspect gas opacity tables <tutorials/Brewster_v2_Tutorial_9_Gas_Opacity.ipynb>
    Tutorial 10: Compute and downsample an isotopologue opacity table <tutorials/Brewster_v2_Tutorial_10_Isotopologue_Opacity.ipynb>
 
-Cross-section resampling examples
----------------------------------
-
-.. toctree::
-   :maxdepth: 1
-
-   Nearest-neighbour sampling <tutorials/Example_constant_R_downsampling_binning.ipynb>
-   Linear interpolation <tutorials/Example_constant_R_linear_interp.ipynb>
-
-For posterior distributions of bolometric luminosity, effective temperature,
-radius, and mass, see the separate :doc:`postprocessing` guide.
+For the nearest-neighbour and linear-interpolation cross-section resampling
+notebooks, see :doc:`Cross-section_downsampling`. For posteriors of bolometric
+luminosity, effective temperature, radius, and mass, see :doc:`postprocessing`.

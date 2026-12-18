@@ -3639,14 +3639,15 @@ def get_endchain(runname,fin,results_path='./'):
         nwalkers = sampler.chain.shape[0]
         niter = sampler.chain.shape[1]
         ndim = sampler.chain.shape[2]
+        nstart = max(niter-2000, 0)
         flatprobs = sampler.lnprobability[:,:].reshape((-1))
         max_like = flatprobs[np.argmax(flatprobs)]
         print("maximum likelihood = ", max_like)
-        flatendchain = sampler.chain[:,niter-2000:,:].reshape((-1,ndim))
+        flatendchain = sampler.chain[:,nstart:,:].reshape((-1,ndim))
         if (emcee.__version__ == '3.0rc2'):
-            flatendprobs = sampler.lnprobability[niter-2000:,:].reshape((-1))
+            flatendprobs = sampler.lnprobability[nstart:,:].reshape((-1))
         else:
-            flatendprobs = sampler.lnprobability[:, niter-2000:].reshape((-1))
+            flatendprobs = sampler.lnprobability[:, nstart:].reshape((-1))
         theta_max_end = flatendchain[np.argmax(flatendprobs)]
         max_end_like = np.amax(flatendprobs)
         print("maximum likelihood in final 2K iterations= ", max_end_like)
@@ -3660,15 +3661,21 @@ def get_endchain(runname,fin,results_path='./'):
         ntot = chain.shape[1]
         ndim = chain.shape[2]
         niter = int(np.count_nonzero(chain) / (nwalkers*ndim))
-        flatprobs = probs[:,:].reshape((-1))
-        max_like = flatprobs[np.argmax(probs)]
+        # Only the first niter steps are filled; the rest of the preallocated
+        # snapshot is zeros, so both chain and probs must stop at niter.
+        nstart = max(niter-2000, 0)
+        if (emcee.__version__ == '3.0rc2'):
+            flatprobs = probs[:niter,:].reshape((-1))
+        else:
+            flatprobs = probs[:,:niter].reshape((-1))
+        max_like = np.amax(flatprobs)
         print("Unfinished symphony. Number of successful iterations = ", niter)
         print("maximum likelihood = ", max_like)
-        flatendchain = chain[:,(niter-2000):niter,:].reshape((-1,ndim))
+        flatendchain = chain[:,nstart:niter,:].reshape((-1,ndim))
         if (emcee.__version__ == '3.0rc2'):
-            flatendprobs = probs[niter-2000:,:].reshape((-1))
+            flatendprobs = probs[nstart:niter,:].reshape((-1))
         else:
-            flatendprobs = probs[:, niter-2000:].reshape((-1))
+            flatendprobs = probs[:, nstart:niter].reshape((-1))
         theta_max_end = flatendchain[np.argmax(flatendprobs)]
         max_end_like = np.amax(flatendprobs)
         print("maximum likelihood in final 2K iterations= ", max_end_like)

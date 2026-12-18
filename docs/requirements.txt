@@ -1,0 +1,12 @@
+# Packages needed to build the documentation (not to run Brewster).
+# Compiled Fortran modules, mpi4py, schwimmbad and PyMultiNest are mocked in conf.py.
+sphinx>=7
+sphinx_rtd_theme>=2
+nbsphinx>=0.9
+ipython
+numpy
+scipy
+astropy
+h5py
+emcee
+matplotlib

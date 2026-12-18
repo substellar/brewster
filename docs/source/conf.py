@@ -27,11 +27,13 @@ extensions = [
 ]
 extensions.append("nbsphinx")
 
+# Compiled Fortran extensions (forward_model/build) and MPI/MultiNest are not
+# available on a documentation server; mock them so autodoc can import modules.
 autodoc_mock_imports = [
-    "forwardmodel",
-    "ciamod",
+    "forward_model",
     "mpi4py",
     "pymultinest",
+    "schwimmbad",
 ]
 
 
@@ -58,3 +60,17 @@ html_theme_options = {
 
 nbsphinx_execute = "never"
 nbsphinx_allow_errors = True
+
+# Banner at the top of every notebook page, with a download link.
+nbsphinx_prolog = r"""
+{% set nbname = env.docname.split('/')|last %}
+
+.. note::
+
+   This page is a Jupyter notebook:
+   :download:`download {{ nbname }}.ipynb <{{ nbname }}.ipynb>`.
+   Run it from inside the Brewster repository, in a fresh kernel, after setting
+   the opacity, cloud, and result paths for your installation. Some notebooks
+   start with a setup cell, hidden on this page, that makes the repository root
+   the working directory. The outputs shown here come from an earlier run.
+"""

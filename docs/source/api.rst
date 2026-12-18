@@ -6,7 +6,7 @@
 API Reference
 =============
 
-Auto-generated documentation for Python modules.
+Auto-generated from module docstrings.
 
 test_module
 -----------
@@ -80,6 +80,5 @@ gas_nonuniform
 ..    :undoc-members:
 ..    :show-inheritance:
 
-
-# Add more modules similarly
+.. Add more modules similarly.
 
