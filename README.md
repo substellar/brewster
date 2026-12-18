@@ -1,6 +1,8 @@
 # Brewster
 A spectral inversion code for retrieval analysis of emission spectra from brown dwarfs and giant planets.
 
+DOCS: https://brewster.readthedocs.io/en/latest/
+
 ## What's needed to run the code:
 - Everything in this repository
 - Atmospheric Models

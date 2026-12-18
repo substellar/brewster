@@ -357,9 +357,9 @@ def priormap(theta):
         # alpha, between 1 and 2
         phi[pc+nc+1] = theta[pc+nc+1] + 1. 
         # delta
-        plen = np.log(press[-1]) - np.log(press[0])
-        lnPphot = np.log(press[0])+(theta[pc+nc+2]*plen)
-        phi[pc+nc+2] = (-phi[pc+nc+1]*lnPphot)
+        plen = np.log10(press[-1]) - np.log10(press[0])
+        logPphot = np.log10(press[0]+(theta[pc+nc+2]*plen))
+        phi[pc+nc+2] = 10**(-phi[pc+nc+1]*logPphot)
 
         # get Tconnect from Tint get prior range following Molliere+2020
         Tint = phi[pc+nc]    
@@ -439,9 +439,8 @@ def lnlike(theta):
         else:
             s2 = obspec[2,:]**2
 
-        lnLik=-0.5*np.sum((((obspec[1,:] - spec[:])**2) / s2) + np.log(2.*np.pi*s2))      
-
-    elif (fwhm > 10.00 and fwhm < 900.00):
+        lnLik=-0.5*np.sum((((obspec[1,:] - spec[:])**2) / s2) + np.log(2.*np.pi*s2))       
+    elif (fwhm > 10.00):
         # this is a uniform resolving power R.
         Res = fwhm
         spec = conv_uniform_R(obspec,modspec,Res)
@@ -451,21 +450,6 @@ def lnlike(theta):
             s2 = obspec[2,:]**2
 
         lnLik=-0.5*np.sum((((obspec[1,:] - spec[:])**2) / s2) + np.log(2.*np.pi*s2))
-
-    elif (fwhm == 999.0):
-        
-        if (do_fudge == 1):
-            R = obspec[-1, :]
-            spec = conv_non_uniform_R(obspec, modspec, R)
-            s2 = obspec[2, :] ** 2 + 10. ** logf
-            lnLik = -0.5 * np.sum((((obspec[1, :] - spec[:]) ** 2) / s2) + np.log(2. * np.pi * s2))
-
-         else:
-            R = obspec[-1, :]
-            spec = conv_non_uniform_R(obspec, modspec, R)
-            s2 = obspec[2, :] ** 2
-            lnLik = -0.5 * np.sum((((obspec[1, :] - spec[:]) ** 2) / s2) + np.log(2. * np.pi * s2))
-        
     elif (fwhm == 0.0):
         # Use convolution for Spex
         spec = prism_non_uniform(obspec,modspec,3.3)
