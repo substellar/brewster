@@ -1,29 +1,20 @@
 #!/usr/bin/env python
 
-""" McNuggets: the post-processing tool for brewster"""
-from __future__ import print_function
-
-from builtins import str
-from builtins import range
-import numpy as np
-import scipy as sp
-import testkit
-import ciamod
-import TPmod
-import nugbits_TEMPLATE as nb
-import settings
+"""McNuggets: MPI post-processing of Brewster MCMC retrievals."""
 import os
-import gc
-import sys
+from pathlib import Path
 import pickle
 import time
-from scipy import interpolate
-from scipy.interpolate import interp1d
-from scipy.interpolate import InterpolatedUnivariateSpline
+import traceback
+import numpy as np
 from mpi4py import MPI
+import utils
+from forward_model.build import ciamod
+import nugbits_TEMPLATE as nb
+import settings
 
-__author__ = "Ben Burningham"
-__copyright__ = "Copyright 2015 - Ben Burningham"
+__author__ = "Fei Wang, Ben Burningham"
+__copyright__ = "Copyright 2026 - Ben Burningham"
 __credits__ = ["Ben Burningham","The EMCEE DOCS"]
 __license__ = "GPL"
 __version__ = "0.1"
@@ -31,150 +22,145 @@ __maintainer__ = "Ben Burningham"
 __email__ = "burninghamster@gmail.com"
 __status__ = "Development"
 
-def split(container, count):
-#    """
-#    Simple function splitting a container into equal length chunks.
-#    Order is not preserved but this is potentially an advantage depending on
-#    the use case.
-#    """
-    return [container[_i::count] for _i in range(count)]
-
-
-def save_object(obj, filename):
-    with open(filename, 'wb') as output:
-        pickle.dump(obj, output, pickle.HIGHEST_PROTOCOL)
-
-# set up parallel bits
-    # Start by getting the chain, then set up the run arguments, then loop for Teff etc
-settings.init()
-
-COMM = MPI.COMM_WORLD
-
-
-# only the first rank has to do all the crap...
-runname "YOUR RUNNAME HERE"
-
-# using the Burrow's alkalis (via Mike)?
-malk = 0
-
-#Are we testing?
+# Edit these values for the retrieval and machine being used.
+runname = 'my_retrieval'
+outdir = '/path/to/retrieval/results/'  # Keep the trailing slash.
+fin = 0                         # 0: snapshot; 1: finished sampler
+sigDist = 0.02                   # Distance uncertainty / pc
+sigPhot = 0.02                   # Absolute flux calibration uncertainty / mag
+w1,w2 = 0.7,20.0                # Finite wavelength interval / micron
 testrun = 0
-
-# length of test??
-testlen = 30
-
-# OK finish?
-fin = 1
-
-# what's the error on the distance?
-sigDist = 0.1
-
-# What's the error on the photometry used to flux calibrate the data?
-sigPhot = 0.02
-
-# Where are the pickles stored?
-outdir = "/beegfs/car/bb/"
-
-# which opacity set did we use?
-xlist = "gaslistR10K.dat"
-
-# Where are the cross sections?
-# give the full path
-xpath = "/beegfs/car/bb/Linelists/"
-
-# that's all the input.. .off we go...
-rawsamples, probs,ndim = nb.get_endchain(outdir+runname,fin)
+testlen = 1000
+xpath = None                    # Override the saved opacity directory if needed.
+xlist = None                    # Override the saved gas catalogue if needed.
 
 
-
-slen = rawsamples.shape[0]
-
-if (testrun == 1):
-    settings.samples = rawsamples[slen-testlen:,:]
-    if (COMM.rank == 0):
-        print('testing with '+str(testlen)+' samples')
-        print('full run would be '+str(slen))
-else:
-    settings.samples = rawsamples
-    
-slen = settings.samples.shape[0]
-    
-#print(((str(slen), ' samples for post production')))
-    
-    
-# get the run arguments
-gases_myP,chemeq,dist,cloudtype, do_clouds,gasnum,cloudnum,inlinetemps,coarsePress,press,cia,ciatemps,use_disort,fwhm,obspec,proftype,do_fudge,prof,do_bff,bff_raw,ceTgrid,metscale,coscale = nb.getargs(outdir+runname)
-
-# If we're corrcting the distance (e.g for Gaia update),
-# put it here, or or comment out 
-# dist = 11.56
-
-# But we want to a much wider wavelength range...
-w1 = 0.7
-w2 = 20.0
-
-# So, we'll use gasnum from runargs^^ to replace the opacity arrays from the
-# retrieval with new ones covering our new wavelength range. 
-
-with open(xlist, 'r') as infile:
-    lines=infile.readlines()[1:]
-gaslist = []
-for i in gasnum:
-    for j in range(0,len(lines)-1):
-        index = lines[j].split()[0]
-        if (int(index) == i):
-            gaslist.append(lines[j].split()[1])
-
-# Now we'll get the opacity files into an array
-inlinetemps,inwavenum,linelist,gasnum,nwave = testkit.get_opacities(gaslist,w1,w2,press,xpath,xlist,malk)
-
-# Get the cia bits
-tmpcia, ciatemps = ciamod.read_cia("CIA_DS_aug_2015.dat",inwavenum)
-cia = np.asfortranarray(np.empty((4,ciatemps.size,nwave)),dtype='float32')
-cia[:,:,:] = tmpcia[:,:,:nwave] 
-ciatemps = np.asfortranarray(ciatemps, dtype='float32')
+def split(container,count):
+    return [container[i::count] for i in range(count)]
 
 
-# now write runargs to global variable in settings:
-
-settings.runargs = gases_myP,chemeq,dist,cloudtype, do_clouds,gasnum,cloudnum,inlinetemps,coarsePress,press,inwavenum,linelist,cia,ciatemps,use_disort,fwhm,obspec,proftype,do_fudge,prof,do_bff,bff_raw,ceTgrid,metscale,coscale
-
-
+def save_object(obj,filename):
+    with open(filename,'wb') as output:
+        pickle.dump(obj,output,pickle.HIGHEST_PROTOCOL)
 
 
-# Collect whatever has to be done in a list. Here we'll just collect a list of
-# numbers. Only the first rank has to do this.
-if COMM.rank == 0:
-    jobs = list(range(slen))
-    t1 = time.process_time()
+def main():
+    world_comm = MPI.COMM_WORLD
+    node_comm = world_comm.Split_type(MPI.COMM_TYPE_SHARED)
+    rank = node_comm.Get_rank()
+    source_dir = Path(__file__).resolve().parent
+    prefix = str(Path(outdir) / runname)
+    args_instance = utils.pickle_load(prefix + '_runargs.pic')
+    configs = utils.pickle_load(prefix + '_configs.pic')
+    re_params = configs['re_params']
+    if re_params.samplemode != 'mcmc':
+        raise ValueError('This driver loads MCMC chains, not MultiNest samples.')
+    if testrun not in (0,1) or (testrun == 1 and testlen <= 0):
+        raise ValueError('testrun must be 0 or 1; testlen must be positive.')
+    if not np.all(np.isfinite([w1,w2])) or not 0 < w1 < w2:
+        raise ValueError('Require 0 < w1 < w2 in micron.')
+    args_instance.w1,args_instance.w2 = w1,w2
+    # Resolve relative saved paths against Brewster, independent of launch CWD.
+    opacity_dir = Path(xpath if xpath is not None else args_instance.xpath)
+    if not opacity_dir.is_absolute():
+        opacity_dir = source_dir / opacity_dir
+    if not opacity_dir.is_dir():
+        raise FileNotFoundError('Set xpath to the opacity directory: ' + str(opacity_dir))
+    args_instance.xpath = str(opacity_dir.resolve()) + os.sep
+    catalogue = Path(xlist if xlist is not None else args_instance.xlist)
+    if not catalogue.is_absolute():
+        catalogue = source_dir / catalogue
+    args_instance.xlist = str(catalogue)
 
-    # Split into however many cores are available.
-    jobs = split(jobs, COMM.size)
-else:
+    # Read the large opacity file for grid details only once per node.
+    details = None
+    if rank == 0:
+        details = utils.get_gasdetails(args_instance.gaslist,w1,w2,
+                                      args_instance.xpath,args_instance.xlist)
+    (args_instance.inlinetemps,args_instance.inwavenum,args_instance.gasnames,
+     args_instance.gasmass,nwave) = node_comm.bcast(details,root=0)
+    args_instance.nwave = nwave
+    args_instance.inwavenum = np.asfortranarray(args_instance.inwavenum,dtype='float64')
+
+    cia_file = source_dir / 'data' / 'CIA_DS_aug_2015.dat'
+    with cia_file.open() as file:
+        for _ in range(3):
+            next(file)
+        args_instance.nciawave,args_instance.nciatemps = map(int,next(file).split())
+    args_instance.ciatemps = np.zeros(args_instance.nciatemps,dtype='float32',order='F')
+    settings.init(args_instance)
+    settings.cia,cia_win = utils.shared_memory_array(
+        rank,node_comm,(4,args_instance.nciatemps,nwave),datatype='f')
+    cia_win.Lock_all()
+    if rank == 0:
+        ciamod.read_cia(str(cia_file),args_instance.nciawave,
+                        args_instance.inwavenum,settings.cia,args_instance.ciatemps)
+    args_instance.ciatemps = node_comm.bcast(args_instance.ciatemps,root=0)
+
+    ngas = len(args_instance.gaslist)
+    npress = args_instance.press.size
+    ntemps = args_instance.inlinetemps.size
+    settings.linelist,line_win = utils.shared_memory_array(
+        rank,node_comm,(ngas,npress,ntemps,nwave),datatype='f')
+    line_win.Lock_all()
+    if rank == 0:
+        settings.linelist[:,:,:,:] = utils.get_opacities(
+            args_instance.gaslist,w1,w2,args_instance.press,
+            args_instance.xpath,args_instance.xlist,args_instance.malk)
+
+    windows = [cia_win,line_win]  # Keep every shared allocation alive through sampling.
+    if re_params.dictionary['cloud']:
+        cloud_shape = (len(args_instance.cloudname_set),3,
+                       args_instance.miewave.size,args_instance.mierad.size)
+        settings.cloudata,cloud_win = utils.shared_memory_array(rank,node_comm,cloud_shape)
+        cloud_win.Lock_all()
+        windows.append(cloud_win)
+        if rank == 0:
+            settings.cloudata[:,:,:,:] = utils.pickle_load(prefix + '_cloudata.pic')
+    else:
+        settings.cloudata = np.zeros((0,0),dtype=float)
+    for win in windows:
+        win.Sync()
+    node_comm.Barrier()
+    for win in windows:
+        win.Sync()
+
+    # Only the world root reads the chain; each worker receives its own rows.
     jobs = None
+    if world_comm.rank == 0:
+        rawsamples,probs,ndim = nb.get_endchain(prefix,fin)
+        if testrun == 1:
+            rawsamples = rawsamples[-testlen:]
+        print('Post-processing',len(rawsamples),'samples over',w1,'to',w2,'micron',flush=True)
+        jobs = split(list(enumerate(rawsamples)),world_comm.size)
+        t1 = time.perf_counter()
+    jobs = world_comm.scatter(jobs,root=0)
+    results = []
+    for job,theta in jobs:
+        result = nb.teffRM(theta,re_params,sigDist,sigPhot)
+        results.append((job,result))
+    results = world_comm.gather(results,root=0)
+    if world_comm.rank == 0:
+        results = [row for chunk in results for row in chunk]
+        results.sort(key=lambda row: row[0])
+        samplus = np.array([row[1] for row in results])
+        save_object(samplus,prefix + '_postprod.pic')
+        print('Saved',prefix + '_postprod.pic',
+              'in',time.perf_counter()-t1,'seconds',flush=True)
+    world_comm.Barrier()
+    # Shared arrays are no longer used after this point.
+    for win in windows:
+        win.Unlock_all()
+        win.Free()
+    node_comm.Free()
 
-# Scatter jobs across cores.
-jobs = COMM.scatter(jobs, root=0)
 
-# Now each rank just does its jobs and collects everything in a results list.
-# Make sure to not use super big objects in there as they will be pickled to be
-# exchanged over MPI.
-results = []
-
-for job in jobs:
-    results.append(nb.teffRM(settings.samples[job,0:ndim],sigDist,sigPhot))
-
-# Gather results on rank 0.
-results = MPI.COMM_WORLD.gather(results, root=0)
-
-if COMM.rank == 0:
-    # Flatten list of lists.
-    results = [_i for tmp in results for _i in tmp]
-
-    print("writing results to samplus")
-    runtime = time.process_time() - t1 
-    print('time taken = '+str(runtime))
-    samplus = np.array(results)
-
-    save_object(samplus,outdir+runname+'_postprod.pk1')
-
+if __name__ == '__main__':
+    try:
+        main()
+    except Exception:
+        # A failed worker must stop its peers, not leave them hanging in a collective.
+        traceback.print_exc()
+        if MPI.COMM_WORLD.size > 1:
+            MPI.COMM_WORLD.Abort(1)
+        raise

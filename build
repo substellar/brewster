@@ -1,25 +1,3 @@
-make f77mods
-make sizes_mod.o
-make phys_const_mod.o
-make define_types_mod.o
-make common_arrays_mod.o
-make atmos_ops_mod.o
-make gas_opacity_mod.o
-make clouds_mod.o
-make setup_RT_mod.o
-make main_mod.o
-make libfile
-make pysig
-make pymod
-make ciasig
-make ciamod
-make bbconvsig
-make bbconv
-make cloudpostsig
-make cloudpost
-
-
-
-
-
-
+#!/bin/sh
+# Build the extensions with the Python interpreter used to run Brewster.
+exec make -C "$(dirname "$0")" "$@"

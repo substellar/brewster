@@ -1,0 +1,44 @@
+:root {
+  --brewster-blue: #315d7d;
+  --brewster-gold: #d69b35;
+}
+
+.wy-side-nav-search,
+.wy-nav-top {
+  background: var(--brewster-blue);
+}
+
+.wy-menu-vertical header,
+.wy-menu-vertical p.caption {
+  color: #e4b860;
+}
+
+.rst-content a {
+  color: #24658d;
+}
+
+.rst-content code.literal {
+  color: #8b3f20;
+}
+
+.rst-content table.docutils td,
+.rst-content table.docutils th {
+  white-space: normal;
+}
+
+.brewster-note {
+  border-left: 4px solid var(--brewster-gold);
+  padding-left: 1rem;
+}
+
+/* Notebook pages: hide the In [ ]/Out [ ] prompts and give long outputs a
+   scroll box instead of letting them fill the page. */
+div.nbinput .prompt,
+div.nboutput .prompt {
+  display: none;
+}
+
+div.nboutput div.output_area pre {
+  max-height: 32em;
+  overflow-y: auto;
+}

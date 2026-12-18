@@ -1,9 +1,11 @@
 import code_test as ct
 import numpy as np
 
-xpath = '/Volumes/DudleyDisk/LineLists/'
-xlist = 'gaslistR10K.dat'
-results = [ct.NoCloud_Tdwarf(xpath,xlist),ct.MieClouds_Ldwarf(xpath,xlist)]
+xpath = '../Linelists/'        # Set to your gas opacity folder.
+xlist = 'data/gaslistR10K_old.dat'
+cloud_path= '../Clouds/'        # Set to your cloud optical-data folder.
+
+results = [ct.NoCloud_Tdwarf(xpath,xlist),ct.MieClouds_Ldwarf(xpath,xlist,cloud_path)] #
 
 if np.all(results):
     print('     ')
@@ -17,5 +19,7 @@ else:
     print("IS THIS WHAT YOU WANTED??  ")
     print("PLEASE CHECK THAT YOUR CHANGES ARE HAVING THE DESIRED EFFECT.")
     print("IF SO, PLEASE PRODUCE NEW BENCHMARKS AND UPDATE THE TESTS ACCORDINGLY")
+
+
 
     

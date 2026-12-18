@@ -29,9 +29,48 @@ __status__ = "Development"
 
 
 def set_prof(proftype, coarsePress,press,intemp):
-    temp = np.zeros_like(press)
+    """
+    Construct a temperature-pressure (T-P) profile on a fine pressure grid.
 
-    if (proftype == 1 or proftype == 6 or proftype == 9):
+    This routine supports multiple analytic / spline-based profile parameterizations
+    commonly used in exoplanet / brown dwarf atmospheric retrievals.
+
+    Parameters
+    ----------
+    proftype : int
+        Profile type selector:
+        - 1        : 13 spline interpolation from coarse T-P profile
+        - 2        : Madhusudhan & Seager 2009 parameterised profile, no inversion (a1, a2, P1, P3, T3)
+        - 3        : Madhusudhan & Seager 2009 with an inversion (a1, a2, P1, P2, P3, T3)
+        - 4        : Zhang+ 2023 profile, fitting d(lnT)/d(lnP) gradients at specified pressure layers
+        - 7        : Mollière / petitRADTRANS hybrid radiative-convective profile
+        - 9        : User input T-P profile
+    coarsePress : ndarray
+        Coarse pressure grid (used only for proftype 1, 4, or 9).
+    press : ndarray
+        Fine pressure grid on which the temperature profile is returned.
+        Must be strictly positive and monotonic.
+    intemp : ndarray
+        Parameter vector defining the temperature profile. Interpretation depends
+        on `proftype` (see code branches for exact ordering).
+
+    Returns
+    -------
+    temp : ndarray
+        Temperature profile on the fine `press` grid (K), floored at 100 K.
+        Profiles other than type 4 are also capped at 4000 K.
+
+    Notes
+    -----
+    - Final temperatures are smoothed with a 5-layer Gaussian kernel.
+    - Temperatures are floored at 100 K and, except for type 4, capped at
+      4000 K. Type 4's upper temperature bound is enforced by the retrieval prior.
+    - Several optional diagnostics issue warnings when parameters fall outside
+      typical physical ranges.
+    """
+
+    temp = np.zeros_like(press)
+    if (proftype == 1 or proftype == 9):
         # interp temp onto finer grid coarsePress => press
         # spline fit with max smoothing
         tfit = sp.interpolate.splrep(np.log10(coarsePress),intemp,s=0)
@@ -100,11 +139,46 @@ def set_prof(proftype, coarsePress,press,intemp):
         # then smooth with 5 layer box car 
         temp1 = convolve(temp,Gaussian1DKernel(5),boundary='extend')
  
-    elif (proftype == 7 or proftype == 77):
+    elif (proftype == 4):
+        #Start building Zhang+2023
+
+        # Use the model grid bounds (press = 10**logfinePress) for every knot.
+        p_use_sub = press
+        num_sub = len(press)
+        log_layer_pressures = np.linspace(np.log10(press[0]), np.log10(press[-1]), len(coarsePress))
+
+        #Set up parameters from bottom to top
+        T1 = intemp[0]
+        # Parameters run bottom to top; interpolation knots run top to bottom.
+        dtdp = intemp[1:][::-1]
+
+        # Quadratic interpolation between the gradient knots in log pressure.
+        interp_func = interpolate.interp1d(log_layer_pressures, dtdp,'quadratic')
+        pt_slopes_sub = interp_func(np.log10(p_use_sub))
+        #Interpolate this onto the finer grid
+        #org top to bottom
+        # dtdp_fine = interp_func(press_zhang)
+        temperatures_sub = np.ones(num_sub) * np.nan
+        # Anchor Tbottom at the deepest model pressure.
+        temperatures_sub[-1] = T1
+
+
+        # temp_zhang[-1] = T1
+        #bottom to top aka end to beginning of array
+        for j in range(1,num_sub):
+            temperatures_sub[-1-j] = np.exp(np.log(temperatures_sub[-j])-pt_slopes_sub[-j]* (np.log(p_use_sub[-j])-np.log(p_use_sub[-1-j])))
+
+        temperatures = temperatures_sub
+
+        # then smooth with 5 layer box car 
+        temp1 = convolve(temperatures,Gaussian1DKernel(5),boundary='extend')
+        # temp1 = temp
+
+
+    elif (proftype == 7):
         # this is Molliere's hybrid profile, hacked by Michelle Colantoni from
         # petitRadTran. But, using dry adiabat for H2/He atmosphere
         # a few variable names changed by BB, and a bit of restructuring
-        # 77 is the same, but has a smoothing prior as for Line+2015 profile
         # https://gitlab.com/mauricemolli/petitRADTRANS/-/blob/master/petitRADTRANS/physics.py ref:PT_ret_model
 
         """
@@ -177,7 +251,9 @@ def set_prof(proftype, coarsePress,press,intemp):
         temp1 = convolve(temp2,Gaussian1DKernel(5),boundary='extend')
 
     # weed out any negative temperatures
-    temp = np.where(temp1 > 10., temp1, 10.)
-    temp = np.where(temp < 4000., temp, 4000.)
+    # temp = np.where(temp1 > 10., temp1, 10.)
+    temp = np.where(temp1 > 100, temp1, 100)
+    if proftype != 4:
+        temp = np.where(temp < 4000., temp, 4000.)
 
     return temp
