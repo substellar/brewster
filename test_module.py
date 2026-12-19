@@ -513,16 +513,28 @@ def modelspec(theta,re_params,args_instance,gnostics):
         other_phot_press = np.zeros((1, 1), dtype='float64', order='F')
 
     nwave = args_instance.inwavenum.size
-    out_spec = np.asfortranarray(np.zeros([2,nwave],dtype='d'))   
-    #now we can call the forward model
-    forwardmodel.marv(temp,logg,R2D2,args_instance.gasnames,args_instance.gasmass,logVMR,pcover,cloudmap,args_instance.cloud_opaname,cloudsize,settings.cloudata,args_instance.miewave,args_instance.mierad,cloudrad,cloudsig,cloudprof,args_instance.inlinetemps,press,args_instance.inwavenum,settings.linelist,settings.cia,args_instance.ciatemps,args_instance.use_disort,gnostics,args_instance.do_bff,bff,out_spec,cloud_phot_press,other_phot_press,cfunc)
+    out_spec = np.asfortranarray(np.zeros([2,nwave],dtype='d'))
 
-    if args_instance.do_bff == 1 and bff.shape[0] >= 5:
-        # The table's e-, H, H-, H2 and He fill what the retrieved gases leave;
-        # if those alone reach 1 in a layer there is nothing left (the forward
-        # model sets the five to 0): not a valid atmosphere, so no spectrum.
-        if np.any(np.sum(np.power(10.0, logVMR), axis=0) >= 1.0):
-            out_spec[1, :] = np.nan
+    # Sum of number fractions in each layer, as main_mod.f90 forms it:
+    # - do_bff = 1, 5-row bff: the table's e-, H, H-, H2 and He are rescaled
+    #   to fill what the retrieved gases leave, so only those gases count.
+    # - do_bff = 1, 3-row bff: retrieved gases + e- + H + H-; H2/He split
+    #   the rest.
+    # - do_bff = 0: retrieved gases only (e-, H, H- are zero).
+    # If this reaches 1 in any layer there is no room for H2/He: not a valid
+    # atmosphere. The Fortran stops the whole run (error stop) in the last
+    # two cases, so reject the model here, before calling marv.
+    layer_sum = np.sum(np.power(10.0, logVMR), axis=0)
+    if args_instance.do_bff == 1 and bff.shape[0] < 5:
+        layer_sum = layer_sum + np.sum(np.power(10.0, bff[0:3, :]), axis=0)
+    if np.any(layer_sum >= 1.0):
+        # no spectrum: wavelength row as marv would fill it, NaN flux,
+        # so lnlike returns -inf
+        out_spec[0, :] = 1e4 / args_instance.inwavenum
+        out_spec[1, :] = np.nan
+    else:
+        #now we can call the forward model
+        forwardmodel.marv(temp,logg,R2D2,args_instance.gasnames,args_instance.gasmass,logVMR,pcover,cloudmap,args_instance.cloud_opaname,cloudsize,settings.cloudata,args_instance.miewave,args_instance.mierad,cloudrad,cloudsig,cloudprof,args_instance.inlinetemps,press,args_instance.inwavenum,settings.linelist,settings.cia,args_instance.ciatemps,args_instance.use_disort,gnostics,args_instance.do_bff,bff,out_spec,cloud_phot_press,other_phot_press,cfunc)
 
     if (gnostics == 0):
         cfunc = None   # not computed when gnostics == 0    
